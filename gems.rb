@@ -1,6 +1,5 @@
 source "https://rubygems.org"
 
-# Specify your gem's dependencies in cool.io.gemspec
 gemspec
 
 group :maintenance, optional: true do
@@ -9,5 +8,8 @@ group :maintenance, optional: true do
 end
 
 group :development, :test do
+  gem 'rake-compiler', '~> 1.0'
+  gem 'rdoc', '>= 3.6.0'
+  gem 'rspec', '>= 2.13.0'
   gem 'ruby_memcheck', '~> 3.0' if RUBY_PLATFORM.include?('linux')
 end
