@@ -149,7 +149,7 @@ module Coolio
 
       address = response_address datagram rescue nil
       address ? on_success(address) : on_failure
-      detach
+      detach if attached?
     end
 
     # Is this a reply to our query, from an address we sent it to?
@@ -266,7 +266,7 @@ module Coolio
           end
         end
         @resolver.__send__(:on_timeout)
-        @resolver.detach
+        @resolver.detach if @resolver.attached?
       end
     end
   end

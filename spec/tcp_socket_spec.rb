@@ -116,6 +116,54 @@ describe Coolio::TCPSocket do
     end
   end
 
+  context "#on_resolve_failed" do
+    let :client do
+      allow(Coolio::DNSResolver).to receive(:hosts).and_return(nil)
+      allow(Resolv::DNS::Config).to receive(:default_config_hash).and_return({ nameserver: ["127.0.0.1"] })
+      Coolio::TCPSocket.connect("host.invalid", @port)
+    end
+
+    let :resolver do
+      client.instance_variable_get(:@_resolver)
+    end
+
+    before :each do
+      loop.attach client
+    end
+
+    def receive_failure
+      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_raise(Errno::ECONNREFUSED)
+      resolver.__send__(:on_readable)
+    end
+
+    def time_out
+      stub_const("Coolio::DNSResolver::RETRIES", 0)
+      loop.watchers.grep(Coolio::DNSResolver::Timeout).first.on_timer
+    end
+
+    it "can close the socket from the callback" do
+      expect(client).to receive(:on_resolve_failed) { client.close }
+      expect(client).to receive(:on_close)
+      receive_failure
+      expect(loop.watchers).to be_empty
+    end
+
+    it "can close the socket from the callback after a timeout" do
+      expect(client).to receive(:on_resolve_failed) { client.close }
+      expect(client).to receive(:on_close)
+      time_out
+      expect(loop.watchers).to be_empty
+    end
+
+    it "can close the socket after the callback" do
+      time_out
+      expect(client.attached?).to eq false
+      expect(loop.watchers).to be_empty
+      expect(client).to receive(:on_close)
+      client.close
+    end
+  end
+
   context "#attached?" do
     it "reflects the pending connection" do
       client = Coolio::TCPSocket.connect(@host, @port)
