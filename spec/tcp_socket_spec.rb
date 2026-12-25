@@ -129,6 +129,7 @@ describe Coolio::TCPSocket do
     end
 
     it "reflects the pending name resolution" do
+      allow(Coolio::DNSResolver).to receive(:hosts).and_return(nil)
       allow(Resolv::DNS::Config).to receive(:default_config_hash).and_return({ nameserver: ["127.0.0.1"] })
 
       client = Coolio::TCPSocket.connect("host.invalid", @port)
