@@ -10,6 +10,7 @@ jobs:
     name: ${{matrix.ruby}} on ${{matrix.os}}
     runs-on: ${{matrix.os}}-latest
     continue-on-error: ${{matrix.experimental}}
+    timeout-minutes: 10
     
     strategy:
       fail-fast: false
@@ -40,5 +41,4 @@ jobs:
         bundler-cache: true
     
     - name: Run tests
-      timeout-minutes: 10
       run: bundle exec rake
