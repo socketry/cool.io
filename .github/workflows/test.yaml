@@ -10,13 +10,15 @@ jobs:
     name: ${{matrix.ruby}} on ${{matrix.os}}
     runs-on: ${{matrix.os}}-latest
     continue-on-error: ${{matrix.experimental}}
+    timeout-minutes: 10
     
     strategy:
       fail-fast: false
       matrix:
         os:
           - ubuntu
-          - macos
+          # macOS jobs hardly ever start because no runner is available.
+          # - macos
           - windows
         
         ruby:
@@ -40,5 +42,4 @@ jobs:
         bundler-cache: true
     
     - name: Run tests
-      timeout-minutes: 10
       run: bundle exec rake
