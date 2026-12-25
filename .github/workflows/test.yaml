@@ -17,7 +17,8 @@ jobs:
       matrix:
         os:
           - ubuntu
-          - macos
+          # macOS jobs hardly ever start because no runner is available.
+          # - macos
           - windows
         
         ruby:
