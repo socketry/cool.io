@@ -11,7 +11,7 @@ module Coolio
     # an event to occur before the current watcher can be used in earnest,
     # such as making an outgoing TCP connection.
     def watcher_delegate(proxy_var)
-      %w{attach attached? detach enable disable}.each do |method|
+      %w{attach detach enable disable}.each do |method|
         module_eval <<-EOD
           def #{method}(*args)
             if defined? #{proxy_var} and #{proxy_var}
@@ -23,6 +23,16 @@ module Coolio
           end
         EOD
       end
+
+      module_eval <<-EOD
+        def attached?(*args)
+          if defined? #{proxy_var} and #{proxy_var}
+            return #{proxy_var}.attached?(*args)
+          end
+
+          super
+        end
+      EOD
     end
 
     # Define callbacks whose behavior can be changed on-the-fly per instance.

@@ -101,6 +101,54 @@ describe Coolio::TCPSocket do
       loop.run_once # on_connect_failed
       expect(c.connect_failed).to eq true
     end
+
+    it "can close the socket from the callback" do
+      serv = TCPServer.new("127.0.0.1", 0)
+      dead_port = serv.addr[1]
+      serv.close
+
+      c = Coolio::TCPSocket.connect("127.0.0.1", dead_port)
+      c.on_connect_failed { c.close }
+      loop.attach c
+      loop.run_once
+      expect(c.closed?).to eq true
+      expect(loop.watchers).to be_empty
+    end
+  end
+
+  context "#attached?" do
+    it "reflects the pending connection" do
+      client = Coolio::TCPSocket.connect(@host, @port)
+      expect(client.attached?).to eq false
+      loop.attach client
+      expect(client.attached?).to eq true
+      client.detach
+      expect(client.attached?).to eq false
+      client.close
+      expect(client.closed?).to eq true
+    end
+
+    it "reflects the pending name resolution" do
+      allow(Coolio::DNSResolver).to receive(:hosts).and_return(nil)
+      allow(Resolv::DNS::Config).to receive(:default_config_hash).and_return({ nameserver: ["127.0.0.1"] })
+
+      client = Coolio::TCPSocket.connect("host.invalid", @port)
+      expect(client.attached?).to eq false
+      loop.attach client
+      expect(client.attached?).to eq true
+      client.detach
+      expect(client.attached?).to eq false
+      expect { client.close }.not_to raise_error
+    end
+
+    it "reflects the established connection" do
+      client = Coolio::TCPSocket.connect(@host, @port)
+      loop.attach client
+      loop.run_once # on_connect
+      expect(client.attached?).to eq true
+      client.close
+      expect(client.attached?).to eq false
+    end
   end
 
   context "#on_close" do
