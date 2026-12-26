@@ -80,6 +80,19 @@ describe Coolio::TCPSocket do
         c.close
       end
     end
+
+    it "is called even if the socket options cannot be set" do
+      begin
+        c = OnConnect.connect(@host, @port)
+        allow(c.instance_variable_get(:@_io)).to receive(:setsockopt).and_raise(Errno::EINVAL)
+        loop.attach c
+        loop.run_once
+        expect(c.connected).to eq true
+        expect(c.attached?).to eq true
+      ensure
+        c.close
+      end
+    end
   end
 
   context "#on_connect_failed" do
