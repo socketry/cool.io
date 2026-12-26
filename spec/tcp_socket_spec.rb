@@ -84,7 +84,7 @@ describe Coolio::TCPSocket do
     it "is called even if the socket options cannot be set" do
       begin
         c = OnConnect.connect(@host, @port)
-        allow(c.instance_variable_get(:@_io)).to receive(:setsockopt).and_raise(Errno::EINVAL)
+        expect(c.instance_variable_get(:@_io)).to receive(:setsockopt).at_least(:once).and_raise(Errno::EINVAL)
         loop.attach c
         loop.run_once
         expect(c.connected).to eq true
