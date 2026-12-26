@@ -68,8 +68,7 @@ module Coolio
         if connect_successful?
           @coolio_socket.instance_eval { @_connector = nil }
           @coolio_socket.attach(evl)
-          @ruby_socket.setsockopt(::Socket::IPPROTO_TCP, ::Socket::TCP_NODELAY, [1].pack("l"))
-          @ruby_socket.setsockopt(::Socket::SOL_SOCKET, ::Socket::SO_KEEPALIVE, true)
+          set_socket_options
 
           @coolio_socket.__send__(:on_connect)
         else
@@ -86,6 +85,14 @@ module Coolio
         @ruby_socket.getsockopt(::Socket::SOL_SOCKET, ::Socket::SO_ERROR).unpack('i').first == 0
       rescue IOError
         false
+      end
+
+      def set_socket_options
+        @ruby_socket.setsockopt(::Socket::IPPROTO_TCP, ::Socket::TCP_NODELAY, [1].pack("l"))
+        @ruby_socket.setsockopt(::Socket::SOL_SOCKET, ::Socket::SO_KEEPALIVE, true)
+      rescue Errno::EINVAL
+        # macOS raises EINVAL if the peer has already reset the connection.
+        # The next read finds the reset and calls on_close.
       end
     end
   end
