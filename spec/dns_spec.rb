@@ -152,7 +152,7 @@ describe "DNS" do
     let(:nameserver) { "127.0.0.1" }
     let(:sender) { ["AF_INET", 53, nameserver, nameserver] }
     let(:resolver) do
-      Coolio::DNSResolver.new("example.com", nameserver).tap { |r| r.__send__(:send_request) }
+      Coolio::DNSResolver.new("example.com", nameserver).tap { |r| r.attach(@loop) }
     end
 
     it "uses an unpredictable transaction ID for each query" do
@@ -206,9 +206,9 @@ describe "DNS" do
       allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([response, sender])
 
       expect(resolver).to receive(:on_success).with("1.2.3.4")
-      expect(resolver).to receive(:detach)
 
       resolver.__send__(:on_readable)
+      expect(@loop.watchers).to be_empty
     end
 
     it "fails a response whose A record is shorter than its RDLENGTH instead of resolving a bogus address" do
@@ -217,9 +217,9 @@ describe "DNS" do
 
       expect(resolver).to_not receive(:on_success)
       expect(resolver).to receive(:on_failure)
-      expect(resolver).to receive(:detach)
 
       resolver.__send__(:on_readable)
+      expect(@loop.watchers).to be_empty
     end
 
     it "ignores a spoofed response instead of resolving or failing it" do

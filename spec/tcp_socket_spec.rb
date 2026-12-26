@@ -116,6 +116,68 @@ describe Coolio::TCPSocket do
     end
   end
 
+  context "#on_resolve_failed" do
+    let :client do
+      allow(Coolio::DNSResolver).to receive(:hosts).and_return(nil)
+      allow(Resolv::DNS::Config).to receive(:default_config_hash).and_return({ nameserver: ["127.0.0.1"] })
+      Coolio::TCPSocket.connect("host.invalid", @port)
+    end
+
+    let :resolver do
+      client.instance_variable_get(:@_resolver)
+    end
+
+    before :each do
+      loop.attach client
+    end
+
+    def receive_failure
+      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_raise(Errno::ECONNREFUSED)
+      resolver.__send__(:on_readable)
+    end
+
+    def time_out
+      stub_const("Coolio::DNSResolver::RETRIES", 0)
+      loop.watchers.grep(Coolio::DNSResolver::Timeout).first.on_timer
+    end
+
+    it "can close the socket from the callback" do
+      expect(client).to receive(:on_resolve_failed) { client.close }
+      expect(client).to receive(:on_close)
+      receive_failure
+      expect(loop.watchers).to be_empty
+    end
+
+    it "can close the socket from the callback after a timeout" do
+      expect(client).to receive(:on_resolve_failed) { client.close }
+      expect(client).to receive(:on_close)
+      time_out
+      expect(loop.watchers).to be_empty
+    end
+
+    it "can close the socket after the callback" do
+      time_out
+      expect(client.attached?).to eq false
+      expect(loop.watchers).to be_empty
+      expect(client).to receive(:on_close)
+      client.close
+    end
+
+    it "can close the socket from on_connect_failed when the resolved address is unreachable" do
+      reply = Resolv::DNS::Message.decode(resolver.__send__(:request_message))
+      reply.qr = 1
+      reply.add_answer(reply.question.first.first, 60, Resolv::DNS::Resource::IN::A.new("192.0.2.1"))
+      sender = ["AF_INET", 53, "127.0.0.1", "127.0.0.1"]
+      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([reply.encode, sender])
+      allow(Coolio::TCPSocket::TCPConnectSocket).to receive(:new).and_raise(Errno::ENETUNREACH)
+
+      expect(client).to receive(:on_connect_failed) { client.close }
+      expect(client).to receive(:on_close)
+      resolver.__send__(:on_readable)
+      expect(loop.watchers).to be_empty
+    end
+  end
+
   context "#attached?" do
     it "reflects the pending connection" do
       client = Coolio::TCPSocket.connect(@host, @port)

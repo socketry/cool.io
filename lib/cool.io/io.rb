@@ -58,6 +58,7 @@ module Coolio
 
     # Is the watcher attached?
     def attached?
+      return false unless @_read_watcher # the hostname did not resolve
       @_read_watcher.attached?
     end
 
