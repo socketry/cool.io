@@ -222,7 +222,7 @@ describe "DNS" do
       expect(@loop.watchers).to be_empty
     end
 
-    [IO::EAGAINWaitReadable, Errno::ECONNRESET, Errno::EMSGSIZE].each do |error|
+    [IO::EAGAINWaitReadable, Errno::ECONNRESET, Errno::ENETRESET, Errno::EMSGSIZE].each do |error|
       it "keeps waiting for a response after receiving raises #{error}" do
         response = dns_response_for(resolver, address: "1.2.3.4")
         replies = [-> { raise error }, -> { [response, sender] }]

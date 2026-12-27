@@ -137,19 +137,22 @@ module Coolio
 
     # Called by the subclass when the DNS response is available
     def on_readable
-      datagram = sender = nil
       begin
         datagram, sender = @socket.recvfrom_nonblock(DATAGRAM_SIZE)
-      rescue ::IO::WaitReadable, Errno::ECONNRESET, Errno::EMSGSIZE
-        # Windows raises ECONNRESET if no nameserver is listening, and EMSGSIZE if
-        # a datagram is too large. Keep waiting, the retry timer still bounds us.
+      rescue ::IO::WaitReadable, Errno::ECONNRESET, Errno::ENETRESET, Errno::EMSGSIZE
+        # Windows raises ECONNRESET if no nameserver is listening, ENETRESET if the
+        # TTL expired on the way, and EMSGSIZE (before Ruby 4.1) if a datagram is
+        # too large. Keep waiting, the retry timer still bounds us.
         return
       rescue SystemCallError
+        on_failure
+        detach if attached?
+        return
       end
 
       # Ignore anything we didn't ask for, rather than resolving or failing on it.
       # The query stays outstanding, so the retry timer still bounds us.
-      return if datagram and not solicited_response?(datagram, sender)
+      return unless solicited_response?(datagram, sender)
 
       address = response_address datagram rescue nil
       address ? on_success(address) : on_failure
