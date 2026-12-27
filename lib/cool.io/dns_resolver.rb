@@ -140,7 +140,11 @@ module Coolio
       datagram = sender = nil
       begin
         datagram, sender = @socket.recvfrom_nonblock(DATAGRAM_SIZE)
-      rescue Errno::ECONNREFUSED
+      rescue ::IO::WaitReadable, Errno::ECONNRESET, Errno::EMSGSIZE
+        # Windows raises ECONNRESET if no nameserver is listening, and EMSGSIZE if
+        # a datagram is too large. Keep waiting, the retry timer still bounds us.
+        return
+      rescue SystemCallError
       end
 
       # Ignore anything we didn't ask for, rather than resolving or failing on it.
@@ -261,7 +265,7 @@ module Coolio
         if @attempts <= RETRIES
           begin
             return @resolver.__send__(:send_request)
-          rescue Errno::EHOSTUNREACH # if the DNS is toast try again after the timeout occurs again
+          rescue SystemCallError, SocketError # if the DNS is toast try again after the timeout occurs again
             return nil
           end
         end
