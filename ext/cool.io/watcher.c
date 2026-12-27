@@ -15,6 +15,7 @@ static VALUE cCoolio_Watcher = Qnil;
 static VALUE Coolio_Watcher_allocate(VALUE klass);
 static void Coolio_Watcher_mark(void *data);
 static void Coolio_Watcher_free(void *data);
+static void Coolio_Watcher_compact(void *data);
 
 static VALUE Coolio_Watcher_initialize(VALUE self);
 static VALUE Coolio_Watcher_attach(VALUE self, VALUE loop);
@@ -58,6 +59,8 @@ static const rb_data_type_t Coolio_Watcher_type = {
   {
     Coolio_Watcher_mark,
     Coolio_Watcher_free,
+    NULL,
+    Coolio_Watcher_compact,
   },
 };
 
@@ -97,6 +100,15 @@ static void Coolio_Watcher_free(void *data)
     xfree(watcher_data->stat_path);
 
   xfree(watcher_data);
+}
+
+/* libev keeps the VALUE of the watcher, which GC compaction may move */
+static void Coolio_Watcher_compact(void *data)
+{
+  struct Coolio_Watcher *watcher_data = data;
+  struct ev_watcher *ev_watcher = &watcher_data->event_types.ev_watcher;
+
+  ev_watcher->data = (void *)rb_gc_location((VALUE)ev_watcher->data);
 }
 
 static VALUE Coolio_Watcher_initialize(VALUE self)
