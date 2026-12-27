@@ -24,10 +24,17 @@ describe Cool.io::UNIXServer, :env => :exclude_win do
     expect(listener.fileno).to eq(unix_server.fileno)
   end
 
-  [false, true].each do |stubbed|
-    it "accepts a connection whose peer has already disconnected#{" (peeraddr raises EINVAL)" if stubbed}" do
-      # Only macOS raises this without the stub.
-      expect_any_instance_of(::UNIXSocket).to receive(:peeraddr).and_raise(Errno::EINVAL) if stubbed
+  it "cannot be wrapped as a connected socket" do
+    unix_server = ::UNIXServer.new(@tmp.path)
+    expect { Coolio::UNIXSocket.new(unix_server) }.to raise_error(Errno::ENOTCONN)
+  ensure
+    unix_server&.close
+  end
+
+  [nil, Errno::EINVAL, Errno::ENOTCONN].each do |error|
+    it "accepts a connection whose peer has already disconnected#{" (peeraddr raises #{error})" if error}" do
+      # Only macOS and FreeBSD raise an error without the stub.
+      expect_any_instance_of(::UNIXSocket).to receive(:peeraddr).and_raise(error) if error
       events = []
       server = Cool.io::UNIXServer.new(@tmp.path, Coolio::UNIXSocket) do |connection|
         events << [connection.address_family, connection.path]
