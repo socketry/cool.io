@@ -178,18 +178,20 @@ describe Coolio::TCPSocket do
       client.close
     end
 
-    it "can close the socket from on_connect_failed when the resolved address is unreachable" do
-      reply = Resolv::DNS::Message.decode(resolver.__send__(:request_message))
-      reply.qr = 1
-      reply.add_answer(reply.question.first.first, 60, Resolv::DNS::Resource::IN::A.new("192.0.2.1"))
-      sender = ["AF_INET", 53, "127.0.0.1", "127.0.0.1"]
-      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([reply.encode, sender])
-      allow(Coolio::TCPSocket::TCPConnectSocket).to receive(:new).and_raise(Errno::ENETUNREACH)
+    [Errno::ENETUNREACH, Errno::EADDRNOTAVAIL].each do |error|
+      it "can close the socket from on_connect_failed when connecting to the resolved address raises #{error}" do
+        reply = Resolv::DNS::Message.decode(resolver.__send__(:request_message))
+        reply.qr = 1
+        reply.add_answer(reply.question.first.first, 60, Resolv::DNS::Resource::IN::A.new("192.0.2.1"))
+        sender = ["AF_INET", 53, "127.0.0.1", "127.0.0.1"]
+        allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([reply.encode, sender])
+        allow(Coolio::TCPSocket::TCPConnectSocket).to receive(:new).and_raise(error)
 
-      expect(client).to receive(:on_connect_failed) { client.close }
-      expect(client).to receive(:on_close)
-      resolver.__send__(:on_readable)
-      expect(loop.watchers).to be_empty
+        expect(client).to receive(:on_connect_failed) { client.close }
+        expect(client).to receive(:on_close)
+        resolver.__send__(:on_readable)
+        expect(loop.watchers).to be_empty
+      end
     end
   end
 
