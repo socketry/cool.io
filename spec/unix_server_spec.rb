@@ -24,4 +24,26 @@ describe Cool.io::UNIXServer, :env => :exclude_win do
     expect(listener.fileno).to eq(unix_server.fileno)
   end
 
+  it "accepts a connection whose peer has already disconnected" do
+    # Only macOS raises this without the stub.
+    unless RUBY_PLATFORM.include?("darwin")
+      expect_any_instance_of(::UNIXSocket).to receive(:peeraddr).and_raise(Errno::EINVAL)
+    end
+    events = []
+    server = Cool.io::UNIXServer.new(@tmp.path, Coolio::UNIXSocket) do |connection|
+      events << [connection.address_family, connection.path]
+      connection.on_read { |data| events << data }
+      connection.on_close { events << :closed }
+    end
+    loop = Coolio::Loop.new
+    server.attach(loop)
+    ::UNIXSocket.open(@tmp.path) { |client| client.write("hello") }
+
+    10.times { loop.run_once(0.1) unless events.include?(:closed) }
+    expect(events).to eq([["AF_UNIX", ""], "hello", :closed])
+    expect(loop.watchers).to eq([server])
+  ensure
+    server&.close
+  end
+
 end

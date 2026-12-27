@@ -234,7 +234,14 @@ module Coolio
       raise ArgumentError, "socket must be a UNIXSocket" unless socket.is_a? ::UNIXSocket
 
       super
-      @address_family, @path = socket.peeraddr
+
+      begin
+        @address_family, @path = socket.peeraddr
+      rescue Errno::EINVAL
+        # macOS raises EINVAL if the peer has already disconnected.
+        # The data that the peer sent before that is still readable.
+        @address_family, @path = "AF_UNIX", ""
+      end
     end
   end
 end
