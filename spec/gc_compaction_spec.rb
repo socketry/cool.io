@@ -54,6 +54,21 @@ describe "GC compaction" do
     RUBY
   end
 
+  it "keeps delivering events to stat watchers that were moved" do
+    expect(run_in_child(<<~'RUBY')).to eq("true")
+      require 'tmpdir'
+
+      Dir.mktmpdir do |dir|
+        paths = Array.new(COUNT) { |i| File.join(dir, i.to_s).tap { |path| File.write(path, "") } }
+        attach { |i| Cool.io::StatWatcher.new(paths[i], 0.1).tap { |w| w.define_singleton_method(:on_change) { |*| FIRED << i } } }
+        compact
+        paths.each { |path| File.write(path, "changed") }
+        run
+        LOOP.watchers.each(&:detach)
+      end
+    RUBY
+  end
+
   it "keeps delivering events to IO watchers that were moved" do
     expect(run_in_child(<<~'RUBY')).to eq("true")
       sockets = attach_sockets
