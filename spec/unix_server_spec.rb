@@ -26,7 +26,7 @@ describe Cool.io::UNIXServer, :env => :exclude_win do
 
   it "cannot be wrapped as a connected socket" do
     unix_server = ::UNIXServer.new(@tmp.path)
-    expect { Coolio::UNIXSocket.new(unix_server) }.to raise_error(ArgumentError)
+    expect { Coolio::UNIXSocket.new(unix_server) }.to raise_error(Errno::ENOTCONN)
   ensure
     unix_server&.close
   end

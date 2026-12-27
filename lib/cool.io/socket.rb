@@ -232,13 +232,15 @@ module Coolio
 
     def initialize(socket)
       raise ArgumentError, "socket must be a UNIXSocket" unless socket.is_a? ::UNIXSocket
-      raise ArgumentError, "socket must not be a UNIXServer" if socket.is_a? ::UNIXServer
 
       super
 
       begin
         @address_family, @path = socket.peeraddr
-      rescue Errno::EINVAL, Errno::ENOTCONN
+      rescue Errno::EINVAL, Errno::ENOTCONN => error
+        # A listening UNIXServer passed by mistake raises ENOTCONN as well.
+        raise if error.is_a?(Errno::ENOTCONN) && socket.is_a?(::UNIXServer)
+
         # macOS raises EINVAL and FreeBSD raises ENOTCONN if the peer has already
         # disconnected. The data that the peer sent before that is still readable.
         @address_family, @path = "AF_UNIX", ""
