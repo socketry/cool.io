@@ -90,9 +90,9 @@ module Coolio
       def set_socket_options
         @ruby_socket.setsockopt(::Socket::IPPROTO_TCP, ::Socket::TCP_NODELAY, [1].pack("l"))
         @ruby_socket.setsockopt(::Socket::SOL_SOCKET, ::Socket::SO_KEEPALIVE, true)
-      rescue Errno::EINVAL
-        # macOS raises EINVAL if the peer has already reset the connection.
-        # The next read finds the reset and calls on_close.
+      rescue Errno::EINVAL, Errno::ECONNRESET
+        # macOS raises EINVAL and FreeBSD raises ECONNRESET if the peer has already
+        # reset the connection. The next read finds the reset and calls on_close.
       end
     end
   end
@@ -232,14 +232,15 @@ module Coolio
 
     def initialize(socket)
       raise ArgumentError, "socket must be a UNIXSocket" unless socket.is_a? ::UNIXSocket
+      raise ArgumentError, "socket must not be a UNIXServer" if socket.is_a? ::UNIXServer
 
       super
 
       begin
         @address_family, @path = socket.peeraddr
-      rescue Errno::EINVAL
-        # macOS raises EINVAL if the peer has already disconnected.
-        # The data that the peer sent before that is still readable.
+      rescue Errno::EINVAL, Errno::ENOTCONN
+        # macOS raises EINVAL and FreeBSD raises ENOTCONN if the peer has already
+        # disconnected. The data that the peer sent before that is still readable.
         @address_family, @path = "AF_UNIX", ""
       end
     end
