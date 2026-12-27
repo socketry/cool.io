@@ -15,6 +15,7 @@ static VALUE cCoolio_Loop = Qnil;
 
 static VALUE Coolio_Loop_allocate(VALUE klass);
 static void Coolio_Loop_free(void *data);
+static void Coolio_Loop_compact(void *data);
 
 static VALUE Coolio_Loop_ev_loop_new(VALUE self, VALUE flags);
 static VALUE Coolio_Loop_run_once(int argc, VALUE *argv, VALUE self);
@@ -51,6 +52,8 @@ static const rb_data_type_t Coolio_Loop_type = {
   {
     NULL,
     Coolio_Loop_free,
+    NULL,
+    Coolio_Loop_compact,
   },
 };
 
@@ -87,6 +90,18 @@ static void Coolio_Loop_free(void *data)
 
   xfree(loop->eventbuf);
   xfree(loop);
+}
+
+/* The event buffer does not need marking.  @watchers keeps attached watchers
+ * alive, and a detached watcher clears its entries. */
+static void Coolio_Loop_compact(void *data)
+{
+  struct Coolio_Loop *loop = data;
+  int i;
+
+  for(i = 0; i < loop->events_received; i++) {
+    loop->eventbuf[i].watcher = rb_gc_location(loop->eventbuf[i].watcher);
+  }
 }
 
 /* Wrapper for populating a Coolio_Loop struct with a new event loop */

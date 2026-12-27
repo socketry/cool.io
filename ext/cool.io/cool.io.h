@@ -31,6 +31,7 @@ struct Coolio_Loop
 struct Coolio_Watcher
 {
   union {
+    struct ev_watcher ev_watcher; /* the members common to the types below */
     struct ev_io ev_io;
     struct ev_timer ev_timer;
     struct ev_stat ev_stat;
