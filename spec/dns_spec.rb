@@ -222,6 +222,45 @@ describe "DNS" do
       expect(@loop.watchers).to be_empty
     end
 
+    [IO::EAGAINWaitReadable, Errno::ECONNRESET, Errno::ENETRESET, Errno::EMSGSIZE].each do |error|
+      it "keeps waiting for a response after receiving raises #{error}" do
+        response = dns_response_for(resolver, address: "1.2.3.4")
+        replies = [-> { raise error }, -> { [response, sender] }]
+        allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock) { replies.shift.call }
+
+        expect(resolver).to_not receive(:on_failure)
+        resolver.__send__(:on_readable)
+        expect(resolver.attached?).to be true
+        expect(resolver.instance_variable_get(:@timer).attached?).to be true
+
+        expect(resolver).to receive(:on_success).with("1.2.3.4")
+        resolver.__send__(:on_readable)
+        expect(@loop.watchers).to be_empty
+      end
+    end
+
+    it "fails when receiving raises any other error" do
+      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_raise(Errno::ENOBUFS)
+
+      expect(resolver).to receive(:on_failure)
+      resolver.__send__(:on_readable)
+      expect(@loop.watchers).to be_empty
+    end
+
+    [Errno::ENETUNREACH, SocketError].each do |error|
+      it "keeps retrying until the timeout when sending again raises #{error}" do
+        timer = resolver.instance_variable_get(:@timer)
+        expect(resolver).to receive(:send_request).exactly(Coolio::DNSResolver::RETRIES).times.and_raise(error)
+
+        Coolio::DNSResolver::RETRIES.times { timer.on_timer }
+        expect(resolver.attached?).to be true
+
+        expect(resolver).to receive(:on_failure)
+        timer.on_timer
+        expect(@loop.watchers).to be_empty
+      end
+    end
+
     it "ignores a spoofed response instead of resolving or failing it" do
       forged = dns_response_for(resolver, address: "6.6.6.6")
       allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock)
