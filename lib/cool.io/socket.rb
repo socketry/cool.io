@@ -173,6 +173,9 @@ module Coolio
         begin
           connect_nonblock(::Socket.sockaddr_in(port, addr))
         rescue Errno::EINPROGRESS
+        rescue Exception
+          close
+          raise
         end
       end
 
@@ -209,6 +212,8 @@ module Coolio
           @_resolver = nil
         end
         @sock.attach(evloop)
+      ensure
+        detach if attached?
       end
 
       def on_failure

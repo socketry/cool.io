@@ -129,6 +129,18 @@ describe Coolio::TCPSocket do
       expect(c.closed?).to eq true
       expect(loop.watchers).to be_empty
     end
+
+    [Errno::ENETUNREACH, SocketError, Interrupt].each do |error|
+      it "closes the socket when connecting raises #{error}" do
+        socket = nil
+        allow_any_instance_of(Coolio::TCPSocket::TCPConnectSocket).to receive(:connect_nonblock) do |instance|
+          socket = instance
+          raise error
+        end
+        expect { Coolio::TCPSocket.connect(@host, @port) }.to raise_error(error)
+        expect(socket).to be_closed
+      end
+    end
   end
 
   context "#on_resolve_failed" do
@@ -148,6 +160,16 @@ describe Coolio::TCPSocket do
 
     def receive_failure
       allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_raise(Errno::ECONNREFUSED)
+      resolver.__send__(:on_readable)
+    end
+
+    def fail_to_connect(error)
+      reply = Resolv::DNS::Message.decode(resolver.__send__(:request_message))
+      reply.qr = 1
+      reply.add_answer(reply.question.first.first, 60, Resolv::DNS::Resource::IN::A.new("192.0.2.1"))
+      sender = ["AF_INET", 53, "127.0.0.1", "127.0.0.1"]
+      allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([reply.encode, sender])
+      allow(Coolio::TCPSocket::TCPConnectSocket).to receive(:new).and_raise(error)
       resolver.__send__(:on_readable)
     end
 
@@ -180,18 +202,30 @@ describe Coolio::TCPSocket do
 
     [Errno::ENETUNREACH, Errno::EADDRNOTAVAIL].each do |error|
       it "can close the socket from on_connect_failed when connecting to the resolved address raises #{error}" do
-        reply = Resolv::DNS::Message.decode(resolver.__send__(:request_message))
-        reply.qr = 1
-        reply.add_answer(reply.question.first.first, 60, Resolv::DNS::Resource::IN::A.new("192.0.2.1"))
-        sender = ["AF_INET", 53, "127.0.0.1", "127.0.0.1"]
-        allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock).and_return([reply.encode, sender])
-        allow(Coolio::TCPSocket::TCPConnectSocket).to receive(:new).and_raise(error)
-
         expect(client).to receive(:on_connect_failed) { client.close }
         expect(client).to receive(:on_close)
-        resolver.__send__(:on_readable)
+        fail_to_connect error
         expect(loop.watchers).to be_empty
       end
+    end
+
+    it "can attach the socket again after connecting to the resolved address fails" do
+      expect(client).to receive(:on_connect_failed) { client.detach }
+      fail_to_connect Errno::ENETUNREACH
+      expect(loop.watchers).to be_empty
+      client.attach(loop)
+      expect(client).to be_attached
+    end
+
+    it "leaves no watchers behind when on_connect_failed raises" do
+      expect(client).to receive(:on_connect_failed).and_raise("error in the callback")
+      expect { fail_to_connect Errno::ENETUNREACH }.to raise_error("error in the callback")
+      expect(loop.watchers).to be_empty
+    end
+
+    it "leaves no watchers behind when connecting to the resolved address raises SocketError" do
+      expect { fail_to_connect SocketError }.to raise_error(SocketError)
+      expect(loop.watchers).to be_empty
     end
   end
 
