@@ -130,7 +130,7 @@ describe Coolio::TCPSocket do
       expect(loop.watchers).to be_empty
     end
 
-    [Errno::ENETUNREACH, SocketError].each do |error|
+    [Errno::ENETUNREACH, SocketError, Interrupt].each do |error|
       it "closes the socket when connecting raises #{error}" do
         socket = nil
         allow_any_instance_of(Coolio::TCPSocket::TCPConnectSocket).to receive(:connect_nonblock) do |instance|
@@ -209,19 +209,23 @@ describe Coolio::TCPSocket do
       end
     end
 
-    it "can detach the socket from on_connect_failed, but cannot attach it again afterwards" do
+    it "can attach the socket again after connecting to the resolved address fails" do
       expect(client).to receive(:on_connect_failed) { client.detach }
       fail_to_connect Errno::ENETUNREACH
-      expect { client.detach }.to raise_error(RuntimeError, "not attached to a loop")
-      expect { client.attach(loop) }.to raise_error(RuntimeError, "connection failed")
       expect(loop.watchers).to be_empty
+      client.attach(loop)
+      expect(client).to be_attached
     end
 
     it "leaves no watchers behind when on_connect_failed raises" do
       expect(client).to receive(:on_connect_failed).and_raise("error in the callback")
       expect { fail_to_connect Errno::ENETUNREACH }.to raise_error("error in the callback")
       expect(loop.watchers).to be_empty
-      expect { client.attach(loop) }.to raise_error(RuntimeError, "connection failed")
+    end
+
+    it "leaves no watchers behind when connecting to the resolved address raises SocketError" do
+      expect { fail_to_connect SocketError }.to raise_error(SocketError)
+      expect(loop.watchers).to be_empty
     end
   end
 
