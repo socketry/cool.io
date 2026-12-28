@@ -173,6 +173,9 @@ module Coolio
         begin
           connect_nonblock(::Socket.sockaddr_in(port, addr))
         rescue Errno::EINPROGRESS
+        rescue Exception
+          close
+          raise
         end
       end
 
@@ -189,21 +192,33 @@ module Coolio
     class TCPConnectResolver < Coolio::DNSResolver
       def initialize(socket, host, port, *args)
         @sock, @host, @port, @args = socket, host, port, args
+        @failed = false
         super(host)
       end
 
+      def attach(evloop)
+        raise RuntimeError, "connection failed" if @failed
+
+        super
+      end
+
       def on_success(addr)
-        host, port, args = @host, @port, @args
+        args = @args
+
+        # DNSResolver only supports IPv4 so we can safely assume IPv4 address
+        begin
+          socket = TCPConnectSocket.new(::Socket::AF_INET, addr, @port, @host)
+        rescue SystemCallError
+          begin
+            @sock.__send__(:on_connect_failed)
+          ensure
+            detach if attached?
+            @failed = true
+          end
+          return
+        end
 
         @sock.instance_eval do
-          # DNSResolver only supports IPv4 so we can safely assume IPv4 address
-          begin
-            socket = TCPConnectSocket.new(::Socket::AF_INET, addr, port, host)
-          rescue SystemCallError
-            on_connect_failed
-            return
-          end
-
           initialize(socket, *args)
           @_connector = Socket::Connector.new(self, socket)
           @_resolver = nil
