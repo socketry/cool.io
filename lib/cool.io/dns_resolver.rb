@@ -152,8 +152,11 @@ module Coolio
         # too large. Keep waiting, the retry timer still bounds us.
         return
       rescue SystemCallError
-        on_failure
-        detach if attached?
+        begin
+          on_failure
+        ensure
+          detach if attached?
+        end
         return
       end
 
@@ -162,8 +165,11 @@ module Coolio
       return unless solicited_response?(datagram, sender)
 
       address = response_address datagram rescue nil
-      address ? on_success(address) : on_failure
-      detach if attached?
+      begin
+        address ? on_success(address) : on_failure
+      ensure
+        detach if attached?
+      end
     end
 
     # Is this a reply to our query, from an address we sent it to?
@@ -279,8 +285,11 @@ module Coolio
             return nil
           end
         end
-        @resolver.__send__(:on_timeout)
-        @resolver.detach if @resolver.attached?
+        begin
+          @resolver.__send__(:on_timeout)
+        ensure
+          @resolver.detach if @resolver.attached?
+        end
       end
     end
   end
