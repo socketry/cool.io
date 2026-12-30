@@ -93,7 +93,10 @@ module Coolio
 
     # Attach the DNSResolver to the given event loop
     def attach(evloop)
+      raise ArgumentError, "expected loop to be an instance of Coolio::Loop, not #{evloop.inspect}" unless evloop.is_a?(Loop)
+
       send_request
+      detach if attached?
       @timer.attach(evloop)
       super
     end

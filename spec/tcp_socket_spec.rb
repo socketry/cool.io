@@ -200,6 +200,21 @@ describe Coolio::TCPSocket do
       client.close
     end
 
+    %i[receive_failure time_out].each do |failure|
+      it "leaves no watchers behind when the callback raises after #{failure}" do
+        expect(client).to receive(:on_resolve_failed).and_raise("error in the callback")
+        expect { __send__(failure) }.to raise_error("error in the callback")
+        expect(loop.watchers).to be_empty
+      end
+    end
+
+    %i[detach enable disable].each do |method|
+      it "raises RuntimeError when calling #{method} after the callback" do
+        receive_failure
+        expect { client.__send__(method) }.to raise_error(RuntimeError, "not attached to a loop")
+      end
+    end
+
     [Errno::ENETUNREACH, Errno::EADDRNOTAVAIL].each do |error|
       it "can close the socket from on_connect_failed when connecting to the resolved address raises #{error}" do
         expect(client).to receive(:on_connect_failed) { client.close }
