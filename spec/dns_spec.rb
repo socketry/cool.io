@@ -309,6 +309,48 @@ describe "DNS" do
       end
     end
 
+    describe "when a callback raises" do
+      let(:error) { Class.new(StandardError) }
+      let(:socket) { resolver.instance_variable_get(:@socket) }
+
+      it "detaches after on_success" do
+        response = dns_response_for(resolver, address: "1.2.3.4")
+        allow(socket).to receive(:recvfrom_nonblock).and_return([response, sender])
+        allow(resolver).to receive(:on_success).and_raise(error)
+
+        expect { resolver.__send__(:on_readable) }.to raise_error(error)
+        expect(@loop.watchers).to be_empty
+      end
+
+      it "detaches after on_failure for a response without an address" do
+        allow(socket).to receive(:recvfrom_nonblock).and_return([dns_response_for(resolver), sender])
+        allow(resolver).to receive(:on_failure).and_raise(error)
+
+        expect { resolver.__send__(:on_readable) }.to raise_error(error)
+        expect(@loop.watchers).to be_empty
+      end
+
+      it "detaches after on_failure for a socket error" do
+        allow(socket).to receive(:recvfrom_nonblock).and_raise(Errno::ENOBUFS)
+        allow(resolver).to receive(:on_failure).and_raise(error)
+
+        expect { resolver.__send__(:on_readable) }.to raise_error(error) do |raised|
+          expect(raised.cause).to be_a(Errno::ENOBUFS)
+        end
+        expect(@loop.watchers).to be_empty
+      end
+
+      it "detaches after on_timeout" do
+        timer = resolver.instance_variable_get(:@timer)
+        allow(resolver).to receive(:send_request)
+        allow(resolver).to receive(:on_timeout).and_raise(error)
+
+        Coolio::DNSResolver::RETRIES.times { timer.on_timer }
+        expect { timer.on_timer }.to raise_error(error)
+        expect(@loop.watchers).to be_empty
+      end
+    end
+
     it "ignores a spoofed response instead of resolving or failing it" do
       forged = dns_response_for(resolver, address: "6.6.6.6")
       allow(resolver.instance_variable_get(:@socket)).to receive(:recvfrom_nonblock)
