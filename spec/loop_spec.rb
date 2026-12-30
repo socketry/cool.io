@@ -28,4 +28,33 @@ describe Cool.io::Loop do
       Cool.io::Loop.new(skip_environment: true, backend: backend)
     }.to raise_error(RuntimeError, /no usable backend/)
   end
+
+  it "watches more than 64 sockets at once" do
+    loop = Cool.io::Loop.new
+    sockets = []
+    100.times do
+      sockets << UDPSocket.new
+      sockets.last.bind("127.0.0.1", 0)
+    end
+    readable = 0
+    sockets.each do |socket|
+      watcher = Cool.io::IOWatcher.new(socket)
+      watcher.on_readable do
+        socket.recv(1)
+        readable += 1
+      end
+      watcher.attach(loop)
+    end
+
+    sockets.each { |socket| socket.send("x", 0, "127.0.0.1", socket.addr[1]) }
+    100.times do
+      break if readable == sockets.size
+      loop.run_once(0.05)
+    end
+
+    expect(readable).to eq(sockets.size)
+  ensure
+    loop&.watchers&.each(&:detach)
+    sockets&.each(&:close)
+  end
 end
