@@ -165,6 +165,13 @@ describe "DNS" do
       expect { another_loop.watchers.each(&:detach) }.to_not raise_error
     end
 
+    it "stays attached when attaching to something other than a loop" do
+      timer = resolver.instance_variable_get(:@timer)
+
+      expect { resolver.attach(nil) }.to raise_error(ArgumentError, /instance of Coolio::Loop, not nil/)
+      expect(@loop.watchers).to contain_exactly(resolver, timer)
+    end
+
     it "uses an unpredictable transaction ID for each query" do
       ids = 10.times.map do
         request_id_of(Coolio::DNSResolver.new("example.com", nameserver))
