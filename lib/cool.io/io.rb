@@ -39,6 +39,7 @@ module Coolio
 
     # Detach from the event loop
     def detach
+      raise RuntimeError, "not attached to a loop" unless @_read_watcher
       # TODO should these detect write buffers, as well?
       @_read_watcher.detach
       self
@@ -46,12 +47,14 @@ module Coolio
 
     # Enable the watcher
     def enable
+      raise RuntimeError, "not attached to a loop" unless @_read_watcher
       @_read_watcher.enable
       self
     end
 
     # Disable the watcher
     def disable
+      raise RuntimeError, "not attached to a loop" unless @_read_watcher
       @_read_watcher.disable
       self
     end

@@ -94,6 +94,7 @@ module Coolio
     # Attach the DNSResolver to the given event loop
     def attach(evloop)
       send_request
+      detach if attached?
       @timer.attach(evloop)
       super
     end

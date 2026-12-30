@@ -223,6 +223,8 @@ module Coolio
           @_failed = true
         end
         return
+      ensure
+        detach if attached?
       end
     end
   end
