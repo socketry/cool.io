@@ -57,6 +57,32 @@ describe "DNS" do
     end
   end
 
+  it "resolves without the default hosts file" do
+    stub_const("Resolv::Hosts::DefaultFileName", "/nonexistent/hosts")
+    expect(Coolio::DNSResolver.hosts("example.internal")).to eq nil
+    expect(Coolio::DNSResolver.hosts("localhost")).to eq @preferred_localhost_address
+  end
+
+  it "uses the localhost entry in the hosts file" do
+    Tempfile.open("localhost") do |file|
+      file.puts("127.0.0.2 localhost")
+      file.flush
+      expect(Coolio::DNSResolver.hosts("localhost", file.path)).to eq "127.0.0.2"
+    end
+  end
+
+  it "raises when the specified hosts file does not exist" do
+    stub_const("Resolv::Hosts::DefaultFileName", "/nonexistent/hosts")
+    expect { Coolio::DNSResolver.hosts("example.internal", "/nonexistent/hosts") }.to raise_error(Errno::ENOENT)
+  end
+
+  it "does not depend on resolving localhost to look up other names" do
+    expect(::Socket).not_to receive(:getaddrinfo)
+    Tempfile.open("empty") do |file|
+      expect(Coolio::DNSResolver.hosts("example.internal", file.path)).to eq nil
+    end
+  end
+
   describe "IPv6 nameserver filtering" do
     it "ignores IPv6 nameservers provided in arguments" do
       resolver = Coolio::DNSResolver.new("example.com", "8.8.8.8", "2001:4860:4860::8888", "1.1.1.1")
@@ -75,6 +101,11 @@ describe "DNS" do
       nameservers = resolver.instance_variable_get(:@nameservers)
       expect(nameservers).to eq(["8.8.4.4"])
     end
+  end
+
+  it "raises an error saying so when no nameserver is configured" do
+    allow(Resolv::DNS::Config).to receive(:default_config_hash).and_return({})
+    expect { Coolio::DNSResolver.new("example.com") }.to raise_error(RuntimeError, "no nameservers found")
   end
 
   describe "nameserver normalization" do

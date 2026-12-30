@@ -42,16 +42,20 @@ module Coolio
     # so currently total is 12s before it will err due to timeouts
     # if it errs due to inability to reach the DNS server [Errno::EHOSTUNREACH], same
     # Query /etc/hosts (or the specified hostfile) for the given host
-    def self.hosts(host, hostfile = Resolv::Hosts::DefaultFileName)
+    def self.hosts(host, hostfile = nil)
       hosts = {}
-      File.open(hostfile) do |f|
-        f.each_line do |host_entry|
-          entries = host_entry.gsub(/#.*$/, '').gsub(/\s+/, ' ').split(' ')
-          addr = entries.shift
-          entries.each { |e| hosts[e] ||= addr }
+      begin
+        File.open(hostfile || Resolv::Hosts::DefaultFileName) do |f|
+          f.each_line do |host_entry|
+            entries = host_entry.gsub(/#.*$/, '').gsub(/\s+/, ' ').split(' ')
+            addr = entries.shift
+            entries.each { |e| hosts[e] ||= addr }
+          end
         end
+      rescue Errno::ENOENT
+        raise if hostfile
       end
-      unless hosts.key?("localhost")
+      if host == "localhost" && !hosts.key?(host)
         # On Windows, there is a case that hosts file doesn't have entry by default
         # and preferred IPv4/IPv6 behavior may be changed by registry key [1], so
         # "localhost" should be resolved by getaddrinfo.
@@ -71,7 +75,7 @@ module Coolio
     def initialize(hostname, *nameservers)
       nameservers = reject_ipv6_nameservers(nameservers)
       if nameservers.empty?
-        nameservers = reject_ipv6_nameservers(Resolv::DNS::Config.default_config_hash[:nameserver])
+        nameservers = reject_ipv6_nameservers(Array(Resolv::DNS::Config.default_config_hash[:nameserver]))
         raise RuntimeError, "no nameservers found" if nameservers.empty? # TODO just call resolve_failed, not raise [also handle Errno::ENOENT)]
       end
 
