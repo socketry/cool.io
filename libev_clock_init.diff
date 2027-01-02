@@ -1,0 +1,30 @@
+diff --git a/ext/libev/ev.c b/ext/libev/ev.c
+--- a/ext/libev/ev.c
++++ b/ext/libev/ev.c
+@@ -2892,26 +2892,6 @@
+     {
+       origflags = flags;
+
+-#if EV_USE_REALTIME
+-      if (!have_realtime)
+-        {
+-          struct timespec ts;
+-
+-          if (!clock_gettime (CLOCK_REALTIME, &ts))
+-            have_realtime = 1;
+-        }
+-#endif
+-
+-#if EV_USE_MONOTONIC
+-      if (!have_monotonic)
+-        {
+-          struct timespec ts;
+-
+-          if (!clock_gettime (CLOCK_MONOTONIC, &ts))
+-            have_monotonic = 1;
+-        }
+-#endif
+-
+       /* pid check not overridable via env */
+ #ifndef _WIN32
+       if (flags & EVFLAG_FORKCHECK)

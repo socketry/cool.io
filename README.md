@@ -45,6 +45,41 @@ There are presently four types of watchers:
   different thread. This allows each thread to run a separate Cool.io::Loop and
   for the different event loops to be able to signal each other.
 
+Using Ractors
+-------------
+
+Ractor support requires CRuby 3.2 or later. On Windows it requires
+CRuby 4.1 or later because [Ruby bug #21537](https://bugs.ruby-lang.org/issues/21537)
+can cause earlier versions to hang during garbage collection.
+Load Cool.io in the main Ractor. Create each loop, its watchers, IO objects
+and callbacks inside the Ractor that runs them.
+`Loop.default` remains local to the current thread.
+
+```ruby
+require 'cool.io'
+
+worker = Ractor.new do
+  loop = Coolio::Loop.default
+  timer = Coolio::TimerWatcher.new(0.01)
+  timer.on_timer { timer.detach }
+  timer.attach(loop)
+  loop.run
+  :done
+end
+
+worker.respond_to?(:value) ? worker.value : worker.take
+```
+
+Each Ractor starts with a `Coolio::Buffer.default_node_size` of 16384 bytes.
+Changing it affects new buffers in that Ractor only. Loops, watchers and
+buffers cannot be copied with `dup`, `clone` or Ractor message passing.
+Keep these objects in their owning Ractor and exchange data through messages.
+
+In a non-main Ractor, pass a block directly to `Coolio::DSL.connect` or
+`Coolio::DSL.server`. Named DSL connections use a shared registry and are
+unsupported there. On Windows, use numeric IP addresses for TCP connections
+from a non-main Ractor. Hostname resolution relies on Ruby's Windows resolver.
+
 Using Watchers
 --------------
 

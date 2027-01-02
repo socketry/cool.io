@@ -7,6 +7,8 @@
 #ifndef WATCHER_H
 #define WATCHER_H
 
+extern ID coolio_id_disable;
+
 #define Watcher_Detach(watcher_type, watcher) \
   struct Coolio_Watcher *watcher_data; \
   \
@@ -16,7 +18,7 @@
     rb_raise(rb_eRuntimeError, "not attached to a loop"); \
   \
   if (watcher_data->enabled) { \
-    rb_funcall(watcher, rb_intern("disable"), 0); \
+    rb_funcall(watcher, coolio_id_disable, 0); \
   } \
   rb_call_super(0, 0)
 

@@ -2892,26 +2892,6 @@ loop_init (EV_P_ unsigned int flags) EV_THROW
     {
       origflags = flags;
 
-#if EV_USE_REALTIME
-      if (!have_realtime)
-        {
-          struct timespec ts;
-
-          if (!clock_gettime (CLOCK_REALTIME, &ts))
-            have_realtime = 1;
-        }
-#endif
-
-#if EV_USE_MONOTONIC
-      if (!have_monotonic)
-        {
-          struct timespec ts;
-
-          if (!clock_gettime (CLOCK_MONOTONIC, &ts))
-            have_monotonic = 1;
-        }
-#endif
-
       /* pid check not overridable via env */
 #ifndef _WIN32
       if (flags & EVFLAG_FORKCHECK)
@@ -3627,13 +3607,13 @@ struct ev_poll_args {
   ev_tstamp waittime;
 };
 
-static
-VALUE ev_backend_poll(void *ptr)
+static void *
+ev_backend_poll(void *ptr)
 {
   struct ev_poll_args *args = (struct ev_poll_args *)ptr;
   struct ev_loop *loop = args->loop;
   backend_poll (EV_A_ args->waittime);
-  return Qnil;
+  return NULL;
 }
 /* ######################################## */
 

@@ -16,3 +16,5 @@
 
 #include "../libev/ev.h"
 
+void coolio_init_clocks(void);
+int coolio_libev_secure_mode(void);
