@@ -29,6 +29,19 @@ describe Cool.io::Loop do
     }.to raise_error(RuntimeError, /no usable backend/)
   end
 
+  it "reads $LIBEV_FLAGS on each creation and lets it override the backend" do
+    previous = ENV["LIBEV_FLAGS"]
+    unavailable = RUBY_PLATFORM.include?("solaris") ? :kqueue : :port
+    unavailable_flag = unavailable == :kqueue ? Cool.io::Loop::EVBACKEND_KQUEUE : Cool.io::Loop::EVBACKEND_PORT
+
+    ENV["LIBEV_FLAGS"] = unavailable_flag.to_s
+    expect { Cool.io::Loop.new(backend: :select) }.to raise_error(RuntimeError, /no usable backend/)
+    ENV["LIBEV_FLAGS"] = Cool.io::Loop::EVBACKEND_SELECT.to_s
+    expect { Cool.io::Loop.new(backend: unavailable) }.not_to raise_error
+  ensure
+    ENV["LIBEV_FLAGS"] = previous
+  end
+
   it "watches more than 64 sockets at once" do
     loop = Cool.io::Loop.new
     sockets = []

@@ -5,6 +5,7 @@
  */
 
 #include <assert.h>
+#include <stdlib.h>
 #include "ruby.h"
 #include "ev_wrap.h"
 
@@ -12,6 +13,7 @@
 
 static VALUE mCoolio = Qnil;
 static VALUE cCoolio_Loop = Qnil;
+static ID id_env, id_aref;
 
 static VALUE Coolio_Loop_allocate(VALUE klass);
 static void Coolio_Loop_free(void *data);
@@ -38,9 +40,13 @@ static void Coolio_Loop_dispatch_events(struct Coolio_Loop *loop_data);
  */
 void Init_coolio_loop()
 {
+  id_env = rb_intern("ENV");
+  id_aref = rb_intern("[]");
+
   mCoolio = rb_define_module("Coolio");
   cCoolio_Loop = rb_define_class_under(mCoolio, "Loop", rb_cObject);
   rb_define_alloc_func(cCoolio_Loop, Coolio_Loop_allocate);
+  rb_undef_method(cCoolio_Loop, "initialize_copy");
 
   rb_define_private_method(cCoolio_Loop, "ev_loop_new", Coolio_Loop_ev_loop_new, 1);
   rb_define_method(cCoolio_Loop, "run_once", Coolio_Loop_run_once, -1);
@@ -108,12 +114,24 @@ static void Coolio_Loop_compact(void *data)
 static VALUE Coolio_Loop_ev_loop_new(VALUE self, VALUE flags)
 {
   struct Coolio_Loop *loop_data;
+  unsigned int loop_flags;
   loop_data = Coolio_Loop_ptr(self);
 
   if(loop_data->ev_loop)
     rb_raise(rb_eRuntimeError, "loop already initialized");
 
-  loop_data->ev_loop = ev_loop_new(NUM2INT(flags));
+  loop_flags = NUM2INT(flags);
+  if(!(loop_flags & EVFLAG_NOENV) && !coolio_libev_secure_mode()) {
+    /* Ruby synchronizes ENV access and returns a copy of the value. */
+    VALUE env = rb_const_get(rb_cObject, id_env);
+    VALUE value = rb_funcall(env, id_aref, 1, rb_str_new_cstr("LIBEV_FLAGS"));
+    if(!NIL_P(value)) {
+      unsigned int env_flags = (unsigned int)atoi(StringValueCStr(value));
+      /* libev checks the explicit fork option before applying LIBEV_FLAGS. */
+      loop_flags = (env_flags & ~EVFLAG_FORKCHECK) | (loop_flags & EVFLAG_FORKCHECK);
+    }
+  }
+  loop_data->ev_loop = ev_loop_new(loop_flags | EVFLAG_NOENV);
   if(!loop_data->ev_loop) {
     rb_raise(rb_eRuntimeError, "unable to initialize the event loop (no usable backend)");
   }

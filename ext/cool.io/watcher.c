@@ -8,7 +8,9 @@
 #include "ev_wrap.h"
 
 #include "cool.io.h"
+#include "watcher.h"
 
+ID coolio_id_disable;
 static VALUE mCoolio = Qnil;
 static VALUE cCoolio_Watcher = Qnil;
 
@@ -40,9 +42,12 @@ static VALUE Coolio_Watcher_enabled(VALUE self);
  */
 void Init_coolio_watcher()
 {
+  coolio_id_disable = rb_intern("disable");
+
   mCoolio = rb_define_module("Coolio");
   cCoolio_Watcher = rb_define_class_under(mCoolio, "Watcher", rb_cObject);
   rb_define_alloc_func(cCoolio_Watcher, Coolio_Watcher_allocate);
+  rb_undef_method(cCoolio_Watcher, "initialize_copy");
 
   rb_define_method(cCoolio_Watcher, "initialize", Coolio_Watcher_initialize, 0);
   rb_define_method(cCoolio_Watcher, "attach", Coolio_Watcher_attach, 1);

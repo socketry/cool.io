@@ -32,3 +32,8 @@ void coolio_init_clocks(void)
   have_monotonic = !clock_gettime(CLOCK_MONOTONIC, &ts);
 #endif
 }
+
+int coolio_libev_secure_mode(void)
+{
+  return enable_secure();
+}

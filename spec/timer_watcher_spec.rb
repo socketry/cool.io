@@ -35,6 +35,26 @@ describe Cool.io::TimerWatcher do
     expect(loop.watchers).to be_empty
   end
 
+  it "uses interval and repeat changes made in an overridden detach when reattaching" do
+    timer_class = Class.new(Cool.io::TimerWatcher) do
+      def detach
+        super
+        @interval = 0.001
+        @repeating = true
+        self
+      end
+    end
+    watcher = timer_class.new(10)
+    fired = 0
+    watcher.on_timer { fired += 1 }
+    watcher.attach(loop)
+    watcher.attach(loop)
+    3.times { loop.run_once(0.1) }
+    expect(fired).to be >= 2
+  ensure
+    watcher.detach if watcher && watcher.attached?
+  end
+
   it "can have the on_timer callback defined after creation" do
     @watcher = Cool.io::TimerWatcher.new(interval, true)
     nr = '0'

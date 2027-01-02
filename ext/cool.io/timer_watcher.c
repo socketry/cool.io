@@ -110,11 +110,11 @@ static VALUE Coolio_TimerWatcher_attach(VALUE self, VALUE loop)
   if(watcher_data->dispatch_callback != Coolio_TimerWatcher_dispatch_callback)
     rb_raise(rb_eRuntimeError, "timer watcher is not initialized");
 
-  interval = NUM2DBL(rb_ivar_get(self, id_interval));
-  repeating = rb_ivar_get(self, id_repeating) == Qtrue;
-
   if(watcher_data->loop != Qnil)
     rb_funcall(self, id_detach, 0);
+
+  interval = NUM2DBL(rb_ivar_get(self, id_interval));
+  repeating = rb_ivar_get(self, id_repeating) == Qtrue;
 
   watcher_data->loop = loop;
   

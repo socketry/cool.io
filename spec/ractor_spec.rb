@@ -2,10 +2,44 @@ require File.expand_path('../spec_helper', __FILE__)
 require 'tempfile'
 require 'timeout'
 
-if RUBY_ENGINE == 'ruby' && defined?(Ractor) && Ractor.respond_to?(:new)
+# GC in a Ractor can hang on older Windows Rubies (https://bugs.ruby-lang.org/issues/21537).
+ractor_gc_hangs = RUBY_PLATFORM =~ /mingw|mswin/ && Gem::Version.new(RUBY_VERSION) < Gem::Version.new('4.1')
+
+describe "Native Cool.io objects" do
+  it "rejects dup and clone for loops, watchers and buffers" do
+    objects = [Coolio::Loop.new, Coolio::TimerWatcher.new(0.1), Coolio::Buffer.new]
+    objects.each do |object|
+      expect { object.dup }.to raise_error(NoMethodError, /initialize_copy/)
+      expect { object.clone }.to raise_error(NoMethodError, /initialize_copy/)
+    end
+  end
+end
+
+if RUBY_ENGINE == 'ruby' && defined?(Ractor) && Ractor.respond_to?(:new) && !ractor_gc_hangs
   describe "Ractor support" do
     def result(worker)
       worker.respond_to?(:value) ? worker.value : worker.take
+    end
+
+    it "rejects copying loops, watchers and buffers to another Ractor" do
+      objects = [Coolio::Loop.new, Coolio::TimerWatcher.new(0.1), Coolio::Buffer.new]
+      objects.each do |object|
+        expect { Ractor.new(object) { nil } }.to raise_error do |error|
+          expect(error).to be_a(NoMethodError).or be_a(Ractor::Error)
+        end
+      end
+    end
+
+    it "honors the current environment when creating a loop in a Ractor" do
+      previous = ENV["LIBEV_FLAGS"]
+      unavailable = RUBY_PLATFORM.include?("solaris") ? :kqueue : :port
+      ENV["LIBEV_FLAGS"] = Coolio::Loop::EVBACKEND_SELECT.to_s
+      worker = Ractor.new(unavailable) do |backend|
+        Coolio::Loop.new(backend: backend).run_nonblock
+      end
+      expect(result(worker)).to eq(0)
+    ensure
+      ENV["LIBEV_FLAGS"] = previous
     end
 
     it "keeps buffer defaults local to each Ractor" do

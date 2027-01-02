@@ -102,6 +102,7 @@ Init_coolio_buffer()
     mCoolio = rb_define_module("Coolio");
     cCoolio_Buffer = rb_define_class_under(mCoolio, "Buffer", rb_cObject);
     rb_define_alloc_func(cCoolio_Buffer, Coolio_Buffer_allocate);
+    rb_undef_method(cCoolio_Buffer, "initialize_copy");
 
     rb_define_singleton_method(cCoolio_Buffer, "default_node_size",
                    Coolio_Buffer_default_node_size, 0);
