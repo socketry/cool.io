@@ -144,7 +144,7 @@ module Coolio
 
     private :preinitialize
 
-    PEERADDR_FAILED = ["?", 0, "name resolusion failed", "?"]
+    PEERADDR_FAILED = ["?".freeze, 0, "name resolusion failed".freeze, "?".freeze].freeze
 
     def initialize(socket)
       unless socket.is_a?(::TCPSocket) or socket.is_a?(TCPConnectSocket)

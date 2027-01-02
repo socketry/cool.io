@@ -10,11 +10,14 @@
 #include "ev_wrap.h"
 #include "cool.io.h"
 
-static VALUE mCoolio = Qnil;
-
 /* Initialize the coolness */
 void Init_cool() 
 {
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+  rb_ext_ractor_safe(true);
+#endif
+  coolio_init_clocks();
+
   /* Initializers for other modules */
   Init_coolio_buffer();
   Init_coolio_loop();

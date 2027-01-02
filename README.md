@@ -45,6 +45,32 @@ There are presently four types of watchers:
   different thread. This allows each thread to run a separate Cool.io::Loop and
   for the different event loops to be able to signal each other.
 
+Using Ractors
+-------------
+
+On CRuby 3.2 and later, load Cool.io in the main Ractor. Create each loop,
+its watchers, IO objects and callbacks inside the Ractor that runs them.
+`Loop.default` remains local to the current thread.
+
+```ruby
+require 'cool.io'
+
+worker = Ractor.new do
+  loop = Coolio::Loop.default
+  timer = Coolio::TimerWatcher.new(0.01)
+  timer.on_timer { timer.detach }
+  timer.attach(loop)
+  loop.run
+  :done
+end
+
+worker.respond_to?(:value) ? worker.value : worker.take
+```
+
+Each Ractor starts with an `Coolio::Buffer.default_node_size` of 16384 bytes.
+Changing it affects new buffers in that Ractor only. Keep loops, watchers
+and buffers in their owning Ractor. Use Ractor messages to exchange data.
+
 Using Watchers
 --------------
 

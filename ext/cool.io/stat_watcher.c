@@ -13,6 +13,7 @@
 #include "cool.io.h"
 #include "watcher.h"
 
+static ID id_detach, id_on_change, id_at;
 static VALUE mCoolio = Qnil;
 static VALUE cCoolio_Watcher = Qnil;
 static VALUE cCoolio_StatWatcher = Qnil;
@@ -38,6 +39,10 @@ static void Coolio_StatWatcher_dispatch_callback(VALUE self, int revents);
  **/
 void Init_coolio_stat_watcher()
 {
+  id_detach = rb_intern("detach");
+  id_on_change = rb_intern("on_change");
+  id_at = rb_intern("at");
+
   mCoolio = rb_define_module("Coolio");
   cCoolio_Watcher = rb_define_class_under(mCoolio, "Watcher", rb_cObject);
   cCoolio_StatWatcher = rb_define_class_under(mCoolio, "StatWatcher", cCoolio_Watcher);
@@ -152,7 +157,7 @@ static VALUE Coolio_StatWatcher_attach(VALUE self, VALUE loop)
   watcher_data = Coolio_Watcher_ptr(self);
 
   if(watcher_data->loop != Qnil)
-    rb_funcall(self, rb_intern("detach"), 0);
+    rb_funcall(self, id_detach, 0);
 
   watcher_data->loop = loop;
 
@@ -239,7 +244,7 @@ static void Coolio_StatWatcher_dispatch_callback(VALUE self, int revents)
 
   VALUE previous_statdata = Coolio_StatInfo_build(&watcher_data->event_types.ev_stat.prev);
   VALUE current_statdata = Coolio_StatInfo_build(&watcher_data->event_types.ev_stat.attr);
-  rb_funcall(self, rb_intern("on_change"), 2, previous_statdata, current_statdata);
+  rb_funcall(self, id_on_change, 2, previous_statdata, current_statdata);
 }
 
 /**
@@ -247,9 +252,6 @@ static void Coolio_StatWatcher_dispatch_callback(VALUE self, int revents)
  * */
 static VALUE Coolio_StatInfo_build(ev_statdata *statdata_struct)
 {
-  VALUE at_method = rb_intern("at");
-  VALUE cTime     = rb_const_get(rb_cObject, rb_intern("Time"));
-
   VALUE mtime     = Qnil;
   VALUE ctime     = Qnil;
   VALUE atime     = Qnil;
@@ -264,9 +266,9 @@ static VALUE Coolio_StatInfo_build(ev_statdata *statdata_struct)
   VALUE blksize   = Qnil;
   VALUE blocks    = Qnil;
 
-  mtime   = rb_funcall(cTime, at_method, 1, LL2NUM((long long)statdata_struct->st_mtime));
-  ctime   = rb_funcall(cTime, at_method, 1, LL2NUM((long long)statdata_struct->st_ctime));
-  atime   = rb_funcall(cTime, at_method, 1, LL2NUM((long long)statdata_struct->st_atime));
+  mtime   = rb_funcall(rb_cTime, id_at, 1, LL2NUM((long long)statdata_struct->st_mtime));
+  ctime   = rb_funcall(rb_cTime, id_at, 1, LL2NUM((long long)statdata_struct->st_ctime));
+  atime   = rb_funcall(rb_cTime, id_at, 1, LL2NUM((long long)statdata_struct->st_atime));
   dev     = LL2NUM((long long)statdata_struct->st_dev);
   ino     = ULL2NUM((unsigned long long)statdata_struct->st_ino);
   mode    = LL2NUM((long long)statdata_struct->st_mode);

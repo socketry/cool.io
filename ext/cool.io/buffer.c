@@ -6,6 +6,9 @@
 
 #include "ruby.h"
 #include "ruby/io.h"
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+#include "ruby/ractor.h"
+#endif
 
 #include <assert.h>
 
@@ -22,7 +25,11 @@
 
 /* Default number of bytes in each node's buffer.  Should be >= MTU */
 #define DEFAULT_NODE_SIZE 16384
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+static rb_ractor_local_key_t default_node_size_key;
+#else
 static size_t default_node_size = DEFAULT_NODE_SIZE;
+#endif
 
 /*
  * Byte counts are kept in size_t so the accounting cannot wrap while the
@@ -42,6 +49,7 @@ struct buffer_node {
     unsigned char   data[0];
 };
 
+static ID id_lt, id_gt;
 static VALUE    mCoolio = Qnil;
 static VALUE    cCoolio_Buffer = Qnil;
 
@@ -85,6 +93,12 @@ static ssize_t  buffer_write_to(struct buffer * buf, int fd);
 void
 Init_coolio_buffer()
 {
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+    default_node_size_key = rb_ractor_local_storage_value_newkey();
+#endif
+    id_lt = rb_intern("<");
+    id_gt = rb_intern(">");
+
     mCoolio = rb_define_module("Coolio");
     cCoolio_Buffer = rb_define_class_under(mCoolio, "Buffer", rb_cObject);
     rb_define_alloc_func(cCoolio_Buffer, Coolio_Buffer_allocate);
@@ -151,7 +165,12 @@ Coolio_Buffer_free(void * buf)
 static VALUE
 Coolio_Buffer_default_node_size(VALUE klass)
 {
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+    VALUE size = rb_ractor_local_storage_value(default_node_size_key);
+    return NIL_P(size) ? SIZET2NUM(DEFAULT_NODE_SIZE) : size;
+#else
     return SIZET2NUM(default_node_size);
+#endif
 }
 
 /*
@@ -162,8 +181,8 @@ static size_t
 convert_node_size(VALUE size)
 {
     if (
-        rb_funcall(size, rb_intern("<"), 1, INT2NUM(1)) == Qtrue ||
-        rb_funcall(size, rb_intern(">"), 1, INT2NUM(MAX_BUFFER_SIZE)) == Qtrue
+        rb_funcall(size, id_lt, 1, INT2NUM(1)) == Qtrue ||
+        rb_funcall(size, id_gt, 1, INT2NUM(MAX_BUFFER_SIZE)) == Qtrue
     )
         rb_raise(rb_eArgError, "invalid buffer size");
 
@@ -179,7 +198,11 @@ convert_node_size(VALUE size)
 static VALUE
 Coolio_Buffer_set_default_node_size(VALUE klass, VALUE size)
 {
+#ifdef HAVE_RB_EXT_RACTOR_SAFE
+    rb_ractor_local_storage_value_set(default_node_size_key, SIZET2NUM(convert_node_size(size)));
+#else
     default_node_size = convert_node_size(size);
+#endif
 
     return size;
 }
@@ -323,10 +346,10 @@ Coolio_Buffer_read(int argc, VALUE * argv, VALUE self)
          * and a request larger than the buffer never needs to fit in C at all.
          * Keep the integer coercion and ArgumentError for non-positive lengths. */
         VALUE requested = rb_to_int(length_obj);
-        if(rb_funcall(requested, rb_intern("<"), 1, INT2NUM(1)) == Qtrue)
+        if(rb_funcall(requested, id_lt, 1, INT2NUM(1)) == Qtrue)
           rb_raise(rb_eArgError, "length must be greater than zero");
         length = buf->size;
-        if(rb_funcall(requested, rb_intern("<"), 1, SIZET2NUM(length)) == Qtrue)
+        if(rb_funcall(requested, id_lt, 1, SIZET2NUM(length)) == Qtrue)
           length = NUM2SIZET(requested);
     } else
         length = buf->size;
@@ -451,7 +474,7 @@ buffer_init(struct buffer *buf)
 {
     buf->head = buf->tail = buf->pool_head = buf->pool_tail = 0;
     buf->size = 0;
-    buf->node_size = default_node_size;
+    buf->node_size = NUM2SIZET(Coolio_Buffer_default_node_size(cCoolio_Buffer));
 
     return buf;
 }

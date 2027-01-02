@@ -80,6 +80,7 @@ static VALUE Coolio_Watcher_allocate(VALUE klass)
   watcher_data->loop = Qnil;
   watcher_data->enabled = 0;
   watcher_data->stat_path = NULL;
+  watcher_data->dispatch_callback = NULL;
 
   return watcher;
 }

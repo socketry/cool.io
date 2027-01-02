@@ -10,6 +10,7 @@
 #include "cool.io.h"
 #include "watcher.h"
 
+static ID id_detach, id_on_timer, id_interval, id_repeating;
 static VALUE mCoolio = Qnil;
 static VALUE cCoolio_Watcher = Qnil;
 static VALUE cCoolio_TimerWatcher = Qnil;
@@ -33,6 +34,11 @@ static void Coolio_TimerWatcher_dispatch_callback(VALUE self, int revents);
  */
 void Init_coolio_timer_watcher()
 { 
+  id_detach = rb_intern("detach");
+  id_on_timer = rb_intern("on_timer");
+  id_interval = rb_intern("@interval");
+  id_repeating = rb_intern("@repeating");
+
   mCoolio = rb_define_module("Coolio");
   cCoolio_Watcher = rb_define_class_under(mCoolio, "Watcher", rb_cObject);
   cCoolio_TimerWatcher = rb_define_class_under(mCoolio, "TimerWatcher", cCoolio_Watcher);
@@ -65,16 +71,15 @@ static VALUE Coolio_TimerWatcher_initialize(int argc, VALUE *argv, VALUE self)
 	rb_scan_args(argc, argv, "11", &interval, &repeating);
   interval = rb_convert_type(interval, T_FLOAT, "Float", "to_f");
 
-  rb_iv_set(self, "@interval", interval);
-  rb_iv_set(self, "@repeating", repeating);
-
   watcher_data = Coolio_Watcher_ptr(self);
 
+  rb_ivar_set(self, id_interval, interval);
+  rb_ivar_set(self, id_repeating, repeating);
   watcher_data->dispatch_callback = Coolio_TimerWatcher_dispatch_callback;
   ev_timer_init(
       &watcher_data->event_types.ev_timer, 
       Coolio_TimerWatcher_libev_callback, 
-      NUM2DBL(interval), 
+      NUM2DBL(interval),
       repeating == Qtrue ? NUM2DBL(interval) : 0
   );  
   watcher_data->event_types.ev_timer.data = (void *)self;
@@ -92,6 +97,7 @@ static VALUE Coolio_TimerWatcher_initialize(int argc, VALUE *argv, VALUE self)
 static VALUE Coolio_TimerWatcher_attach(VALUE self, VALUE loop)
 {
   ev_tstamp interval, timeout;
+  int repeating;
   struct Coolio_Loop *loop_data;
   struct Coolio_Watcher *watcher_data;
     
@@ -101,20 +107,21 @@ static VALUE Coolio_TimerWatcher_attach(VALUE self, VALUE loop)
   loop_data = Coolio_Loop_ptr(loop);
   watcher_data = Coolio_Watcher_ptr(self);
 
+  if(watcher_data->dispatch_callback != Coolio_TimerWatcher_dispatch_callback)
+    rb_raise(rb_eRuntimeError, "timer watcher is not initialized");
+
+  interval = NUM2DBL(rb_ivar_get(self, id_interval));
+  repeating = rb_ivar_get(self, id_repeating) == Qtrue;
+
   if(watcher_data->loop != Qnil)
-    rb_funcall(self, rb_intern("detach"), 0);
+    rb_funcall(self, id_detach, 0);
 
   watcher_data->loop = loop;
   
   /* Calibrate timeout to account for potential drift */
-	interval = NUM2DBL(rb_iv_get(self, "@interval"));
   timeout = interval + ev_time() - ev_now(loop_data->ev_loop);
-  
-  ev_timer_set(
-    &watcher_data->event_types.ev_timer, 
-    timeout, 
-    rb_iv_get(self, "@repeating") == Qtrue ? interval : 0
-  );
+  ev_timer_set(&watcher_data->event_types.ev_timer, timeout,
+               repeating ? interval : 0);
 
   ev_timer_start(loop_data->ev_loop, &watcher_data->event_types.ev_timer);
 	rb_call_super(1, &loop);
@@ -213,7 +220,7 @@ static void Coolio_TimerWatcher_libev_callback(struct ev_loop *ev_loop, struct e
 static void Coolio_TimerWatcher_dispatch_callback(VALUE self, int revents)
 { 
   if(revents & EV_TIMEOUT)
-    rb_funcall(self, rb_intern("on_timer"), 0);
+    rb_funcall(self, id_on_timer, 0);
   else
     rb_raise(rb_eRuntimeError, "unknown revents value for ev_timer: %d", revents);
 }

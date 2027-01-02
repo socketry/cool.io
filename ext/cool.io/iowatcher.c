@@ -12,6 +12,7 @@
 #include "cool.io.h"
 #include "watcher.h"
 
+static ID id_detach, id_on_readable, id_on_writable;
 static VALUE mCoolio = Qnil;
 static VALUE cCoolio_Watcher = Qnil;
 static VALUE cCoolio_Loop = Qnil;
@@ -35,6 +36,10 @@ static void Coolio_IOWatcher_dispatch_callback(VALUE self, int revents);
  */
 void Init_coolio_iowatcher()
 {
+  id_detach = rb_intern("detach");
+  id_on_readable = rb_intern("on_readable");
+  id_on_writable = rb_intern("on_writable");
+
   mCoolio = rb_define_module("Coolio");
   cCoolio_Watcher = rb_define_class_under(mCoolio, "Watcher", rb_cObject);
   cCoolio_IOWatcher = rb_define_class_under(mCoolio, "IOWatcher", cCoolio_Watcher);
@@ -107,7 +112,7 @@ static VALUE Coolio_IOWatcher_attach(VALUE self, VALUE loop)
   loop_data = Coolio_Loop_ptr(loop);
 
   if(watcher_data->loop != Qnil)
-    rb_funcall(self, rb_intern("detach"), 0);
+    rb_funcall(self, id_detach, 0);
 
   /* A new loop must resolve the Windows socket handle for this fd again. */
   ev_io_set(&watcher_data->event_types.ev_io,
@@ -193,9 +198,9 @@ static void Coolio_IOWatcher_libev_callback(struct ev_loop *ev_loop, struct ev_i
 static void Coolio_IOWatcher_dispatch_callback(VALUE self, int revents)
 {   
   if(revents & EV_READ)
-    rb_funcall(self, rb_intern("on_readable"), 0);
+    rb_funcall(self, id_on_readable, 0);
   else if(revents & EV_WRITE)
-    rb_funcall(self, rb_intern("on_writable"), 0);
+    rb_funcall(self, id_on_writable, 0);
   else
     rb_raise(rb_eRuntimeError, "unknown revents value for ev_io: %d", revents);
 }

@@ -16,3 +16,4 @@
 
 #include "../libev/ev.h"
 
+void coolio_init_clocks(void);
